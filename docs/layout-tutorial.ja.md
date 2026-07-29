@@ -322,6 +322,6 @@ use tellur_core::layout::{Frame, Flex, Flexible, Stack};          // vector
 use tellur_core::layout::raster::{Frame, Flex, Flexible, Stack};  // raster
 ```
 
-ソース上も 1 コンテナ 1 ファイル（`layout/frame.rs` など）に両変種が同居しています。raster 側だけの追加責務は `paint_bounds`（ドロップシャドウ等のはみ出しを含む描画範囲）と、キャッシュとの付き合い方（`Flexible` や `Positioned` は `CachePolicy::Transparent` で子にキャッシュスロットを譲る）です。
+ソース上も 1 コンテナ 1 ファイル（`layout/frame.rs` など）に両変種が同居しています。`paint_bounds`（外側にはみ出すストロークやドロップシャドウ等を含む描画範囲）は**両変種の共通責務**です。同じツリーなら両者は同じ矩形を返さねばならず、vector 側はさらにその矩形を `render().view_box` としても返す必要があります。したがって子をレイアウトするコンテナは、自身の `(0,0)..size` から出発して子の paint bounds を union します。例外は意図的に自分の箱へ pin するコンテナで、`DecoratedBox` がクリップ矩形として働くのはこのためです。raster 側だけの追加責務は、キャッシュとの付き合い方（`Flexible` や `Positioned` は `CachePolicy::Transparent` で子にキャッシュスロットを譲る）だけです。
 
 例外が2つ: `Clip` は vector 専用（raster で欲しければ切ってから `.rasterize()`）、逆に `.opacity()` は raster 側にも同名で存在します（= `Opacity`。alpha 乗算のみで、`.transform()` / `.transform_around()` は今も vector 専用です）。

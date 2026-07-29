@@ -1,6 +1,7 @@
 //! [`Padding`]: empty space around a child.
 
 use crate::geometry::{Constraints, EdgeInsets, Rect, Transform, Vec2};
+use crate::layer::{translate_rect, union_rect};
 use crate::vector::{Group, Node, VectorComponent, VectorGraphic};
 use crate::Keyable;
 
@@ -17,6 +18,11 @@ impl Padding {
     fn inset_size(&self) -> Vec2 {
         Vec2(self.insets.horizontal(), self.insets.vertical())
     }
+
+    fn inner_size(&self, size: Vec2) -> Vec2 {
+        let inset = self.inset_size();
+        Vec2((size.0 - inset.0).max(0.0), (size.1 - inset.1).max(0.0))
+    }
 }
 
 impl VectorComponent for Padding {
@@ -26,15 +32,24 @@ impl VectorComponent for Padding {
         Vec2(child_size.0 + inset.0, child_size.1 + inset.1)
     }
 
-    fn render(&self, size: Vec2) -> VectorGraphic {
-        let inset = self.inset_size();
-        let inner_size = Vec2((size.0 - inset.0).max(0.0), (size.1 - inset.1).max(0.0));
-        let inner = self.child.render(inner_size);
-        VectorGraphic {
-            view_box: Rect {
+    fn paint_bounds(&self, size: Vec2) -> Rect {
+        // Start from the `(0,0)..size` rect and grow it to include a child
+        // that overflows the padded box. Mirrors the raster
+        // [`Padding`](raster::Padding).
+        let child_paint = self.child.paint_bounds(self.inner_size(size));
+        union_rect(
+            Rect {
                 origin: Vec2::ZERO,
                 size,
             },
+            translate_rect(child_paint, self.insets.top_left()),
+        )
+    }
+
+    fn render(&self, size: Vec2) -> VectorGraphic {
+        let inner = self.child.render(self.inner_size(size));
+        VectorGraphic {
+            view_box: self.paint_bounds(size),
             root: Node::Group(Group {
                 transform: Transform::translate(self.insets.top_left()),
                 opacity: 1.0,

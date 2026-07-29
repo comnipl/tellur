@@ -340,6 +340,7 @@ mod tests {
     use crate::gpu::GpuRenderer;
     use tellur_core::fragment::Fragment;
     use tellur_core::geometry::{Anchor, Rect};
+    use tellur_core::layer::VectorLayer;
     use tellur_core::layout::Stack;
     use tellur_core::placement::VectorPlacement;
     use tellur_core::raster::{CpuRasterImage, GpuSurface};
@@ -838,6 +839,53 @@ mod tests {
         assert!(
             alpha_at(&image, 11, 11, 12) > 0,
             "the overlay pixel outside the base box must not be clipped",
+        );
+    }
+
+    #[test]
+    fn vector_layer_child_spill_survives_cpu_rasterization() {
+        let size = Vec2(10.0, 10.0);
+        let chip = |at: Vec2| {
+            Rectangle::builder()
+                .size(Vec2(2.0, 2.0))
+                .fill(Paint::Solid(Color::rgb_u8(255, 0, 0)))
+                .build()
+                .place_at(at)
+        };
+        // Children spilling off both corners, so the layer's paint bounds have
+        // to grow in the negative direction as well as past its own extent.
+        let layer = VectorLayer::builder()
+            .size(size)
+            .child(
+                Rectangle::builder()
+                    .size(size)
+                    .fill(Paint::Solid(Color::rgb_u8(0, 0, 255))),
+            )
+            .child(chip(Vec2(-2.0, -2.0)))
+            .child(chip(size))
+            .build();
+        let expected_bounds = Rect {
+            origin: Vec2(-2.0, -2.0),
+            size: Vec2(14.0, 14.0),
+        };
+
+        assert_eq!(layer.layout(Constraints::tight(size)), size);
+        assert_eq!(layer.paint_bounds(size), expected_bounds);
+        assert_eq!(layer.render(size).view_box, expected_bounds);
+
+        let image = layer.rasterize().render(
+            size,
+            Resolution::new(14, 14),
+            RasterResidency::Cpu,
+            &mut PassThrough,
+        );
+        assert!(
+            alpha_at(&image, 0, 0, 14) > 0,
+            "the child painting above-left of the layer box must not be clipped",
+        );
+        assert!(
+            alpha_at(&image, 13, 13, 14) > 0,
+            "the child painting past the layer box must not be clipped",
         );
     }
 
