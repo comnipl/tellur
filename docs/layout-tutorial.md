@@ -236,9 +236,9 @@ DecoratedBox::builder()
 ```
 
 - `Padding` — adds space around its child. `EdgeInsets::all / symmetric / only`
-- `DecoratedBox` — paints a background (and, in the vector variant, a border) across the child's full layout size. Does not affect layout. The raster variant pins its paint bounds to its own box, so it doubles as a **clip rectangle for overflow** such as drop shadows
+- `DecoratedBox` — paints a background (and, in the vector variant, a border) across the child's full layout size. Does not affect layout. Both variants pin their paint bounds to their own box and cut the child there, so a `DecoratedBox` doubles as a **clip rectangle for overflow** such as drop shadows. The border is the box's own paint, not the child's, so it keeps the outer half of its stroke width
 - `SizedBox` — a fixed-size empty box, for fixed spacers and reserving area (the growing spacer is `Flexible::spacer`)
-- `Clip` — a vector container that **geometrically** cuts its child by a rectangle (or any path): `Clip::builder().region(ClipRegion::rect(rect)).child(x)`. Layout passes through to the child untouched; only the drawing is cut. Distinct from `DecoratedBox`'s "pin the paint bounds to the box" — `Clip` truly cuts at the given region, whether mid-box or an arbitrary path
+- `Clip` — a vector container that **geometrically** cuts its child by a rectangle (or any path): `Clip::builder().region(ClipRegion::rect(rect)).child(x)`. Layout passes through to the child untouched; only the drawing is cut. Distinct from `DecoratedBox`, which always cuts at its own box — `Clip` cuts at any region you name, whether mid-box or an arbitrary path
 
 ### `Stack` — overlays sized by one base child
 
@@ -332,6 +332,6 @@ use tellur_core::layout::{Frame, Flex, Flexible, Stack};          // vector
 use tellur_core::layout::raster::{Frame, Flex, Flexible, Stack};  // raster
 ```
 
-In the source, both variants live in one file per container (`layout/frame.rs` etc.). `paint_bounds` — the drawn extent, including overflow such as an outset stroke or a drop shadow — is a **shared** responsibility: for the same tree both variants must report the same rectangle, and the vector variant must return that same rectangle as its `render().view_box`. A container that lays out children therefore starts from its own `(0,0)..size` box and unions in every child's paint bounds; the exception is a container that pins its bounds to its own box on purpose, which is what makes `DecoratedBox` a clip rectangle. The raster side's only extra responsibility is its relationship with the cache (`Flexible` and `Positioned` use `CachePolicy::Transparent` to hand their cache slot to the child).
+In the source, both variants live in one file per container (`layout/frame.rs` etc.). `paint_bounds` — the drawn extent, including overflow such as an outset stroke or a drop shadow — is a **shared** responsibility: for the same tree both variants must report the same rectangle, and the vector variant must return that same rectangle as its `render().view_box`. A container that lays out children therefore starts from its own `(0,0)..size` box and unions in every child's paint bounds; the exception is a container that cuts its child at a region on purpose (`DecoratedBox`, `Clip`), which reports only what survives the cut plus whatever it paints itself. The raster side's only extra responsibility is its relationship with the cache (`Flexible` and `Positioned` use `CachePolicy::Transparent` to hand their cache slot to the child).
 
 Two exceptions: `Clip` is vector-only (for raster, cut first, then `.rasterize()`), and conversely `.opacity()` also exists on the raster side under the same name (= `Opacity`; alpha multiplication only — `.transform()` / `.transform_around()` remain vector-only).

@@ -11,8 +11,8 @@
 //!
 //! Every container appears here exactly once: either as a container that keeps
 //! child overflow, or, in `clipping_containers_pin_their_own_region`, as one
-//! that deliberately pins its bounds to its own box and so doubles as a clip
-//! rectangle. A new container that is not listed leaves the contract
+//! that deliberately cuts its child at a region and so reports only what
+//! survives the cut. A new container that is not listed leaves the contract
 //! unchecked on its side.
 //!
 //! Leaves and layout-transparent wrappers (`SizedBox`, `Positioned`,
@@ -257,8 +257,9 @@ fn clipping_containers_pin_their_own_region() {
         size: BOX,
     };
 
-    // `DecoratedBox` pins its bounds to its own box in both worlds, so it
-    // doubles as a clip rectangle for a child that paints outside it.
+    // `DecoratedBox` cuts its child at its own box in both worlds, so an
+    // undecorated one reports exactly that box. (A border is the box's own
+    // paint and does widen the bounds — see the `decorated_box` unit tests.)
     check_vector(
         &DecoratedBox {
             child: SpillingVector.boxed(),
