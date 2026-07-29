@@ -341,7 +341,7 @@ mod tests {
     use tellur_core::fragment::Fragment;
     use tellur_core::geometry::{Anchor, Rect};
     use tellur_core::layer::VectorLayer;
-    use tellur_core::layout::Stack;
+    use tellur_core::layout::{DecoratedBox, SizedBox, Stack};
     use tellur_core::placement::VectorPlacement;
     use tellur_core::raster::{CpuRasterImage, GpuSurface};
     use tellur_core::render_context::{
@@ -886,6 +886,86 @@ mod tests {
         assert!(
             alpha_at(&image, 13, 13, 14) > 0,
             "the child painting past the layer box must not be clipped",
+        );
+    }
+
+    #[test]
+    fn nested_decorated_box_cuts_its_child_at_the_box() {
+        // The chip lands outside the decorated box but inside the layer, so
+        // only a real geometric clip can remove it — pinning the box's paint
+        // bounds cannot, since the layer keeps the box's nodes and drops its
+        // view box.
+        let layer = VectorLayer::builder()
+            .size(Vec2(20.0, 20.0))
+            .child(
+                DecoratedBox::builder()
+                    .background(Paint::Solid(Color::rgb_u8(0, 0, 255)))
+                    .child(
+                        VectorLayer::builder()
+                            .size(Vec2(10.0, 10.0))
+                            .child(
+                                Rectangle::builder()
+                                    .size(Vec2(2.0, 2.0))
+                                    .fill(Paint::Solid(Color::rgb_u8(255, 0, 0)))
+                                    .build()
+                                    .place_at(Vec2(10.0, 10.0)),
+                            )
+                            .build(),
+                    )
+                    .build()
+                    .place_at(Vec2::ZERO),
+            )
+            .build();
+
+        let image = layer.rasterize().render(
+            Vec2(20.0, 20.0),
+            Resolution::new(20, 20),
+            RasterResidency::Cpu,
+            &mut PassThrough,
+        );
+        assert_eq!(
+            alpha_at(&image, 11, 11, 20),
+            0,
+            "the chip outside the decorated box must be cut, as it is on raster",
+        );
+        assert!(
+            alpha_at(&image, 5, 5, 20) > 0,
+            "the box itself still paints",
+        );
+    }
+
+    #[test]
+    fn decorated_box_border_keeps_its_outer_half() {
+        let size = Vec2(10.0, 10.0);
+        let bordered = DecoratedBox::builder()
+            .child(SizedBox { size })
+            .border(Stroke::new(Color::rgb_u8(255, 0, 0), 4.0))
+            .build();
+        // The border strokes the outline, so it reaches 2 units outside the box.
+        let expected_bounds = Rect {
+            origin: Vec2(-2.0, -2.0),
+            size: Vec2(14.0, 14.0),
+        };
+
+        assert_eq!(bordered.paint_bounds(size), expected_bounds);
+
+        let image = bordered.rasterize().render(
+            size,
+            Resolution::new(14, 14),
+            RasterResidency::Cpu,
+            &mut PassThrough,
+        );
+        // At 1 pixel per unit the stroke spans x = -2..2, i.e. pixels 0..3.
+        for x in 0..4 {
+            assert!(
+                alpha_at(&image, x, 7, 14) > 0,
+                "border pixel ({x}, 7) must be painted",
+            );
+        }
+        assert_eq!(
+            alpha_at(&image, 7, 7, 14),
+            0,
+            "the box interior stays empty",
         );
     }
 

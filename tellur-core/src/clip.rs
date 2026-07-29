@@ -95,7 +95,9 @@ impl VectorComponent for Clip {
     }
 }
 
-fn rect_path_commands(rect: Rect) -> Vec<PathCommand> {
+/// The closed path tracing `rect`, shared with the containers that draw or
+/// clip against their own box.
+pub(crate) fn rect_path_commands(rect: Rect) -> Vec<PathCommand> {
     let Rect {
         origin: Vec2(x, y),
         size: Vec2(w, h),

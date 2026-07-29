@@ -229,9 +229,9 @@ DecoratedBox::builder()
 ```
 
 - `Padding` — 子の周りに余白を足す。`EdgeInsets::all / symmetric / only`
-- `DecoratedBox` — 子のレイアウトサイズいっぱいに背景（vector 版は border も）を敷く。レイアウトには影響しない。raster 版は paint bounds を自分の箱に固定するので、ドロップシャドウなどの**はみ出しを切り取るクリップ矩形**としても機能する
+- `DecoratedBox` — 子のレイアウトサイズいっぱいに背景（vector 版は border も）を敷く。レイアウトには影響しない。両変種とも paint bounds を自分の箱に固定し、子をそこで切るので、ドロップシャドウなどの**はみ出しを切り取るクリップ矩形**としても機能する。border は子ではなく箱自身の描画なので、線幅の外側半分はそのまま残る
 - `SizedBox` — 固定サイズの空箱。固定スペーサーや領域確保に（伸びるスペーサーは `Flexible::spacer`）
-- `Clip` — 子を矩形（または任意パス）で**幾何的に**切り抜く vector コンテナ: `Clip::builder().region(ClipRegion::rect(rect)).child(x)`。レイアウトは子に完全に透過し、描画だけを切る。`DecoratedBox` の「paint bounds を箱に固定する」のとは別物で、こちらは箱の途中だろうと任意パスだろうと、指定した領域で本当に切る
+- `Clip` — 子を矩形（または任意パス）で**幾何的に**切り抜く vector コンテナ: `Clip::builder().region(ClipRegion::rect(rect)).child(x)`。レイアウトは子に完全に透過し、描画だけを切る。常に自分の箱で切る `DecoratedBox` とは別物で、こちらは箱の途中だろうと任意パスだろうと、指定した領域で切れる
 
 ### `Stack` — 1 つの base にサイズを合わせて重ねる
 
@@ -322,6 +322,6 @@ use tellur_core::layout::{Frame, Flex, Flexible, Stack};          // vector
 use tellur_core::layout::raster::{Frame, Flex, Flexible, Stack};  // raster
 ```
 
-ソース上も 1 コンテナ 1 ファイル（`layout/frame.rs` など）に両変種が同居しています。`paint_bounds`（外側にはみ出すストロークやドロップシャドウ等を含む描画範囲）は**両変種の共通責務**です。同じツリーなら両者は同じ矩形を返さねばならず、vector 側はさらにその矩形を `render().view_box` としても返す必要があります。したがって子をレイアウトするコンテナは、自身の `(0,0)..size` から出発して子の paint bounds を union します。例外は意図的に自分の箱へ pin するコンテナで、`DecoratedBox` がクリップ矩形として働くのはこのためです。raster 側だけの追加責務は、キャッシュとの付き合い方（`Flexible` や `Positioned` は `CachePolicy::Transparent` で子にキャッシュスロットを譲る）だけです。
+ソース上も 1 コンテナ 1 ファイル（`layout/frame.rs` など）に両変種が同居しています。`paint_bounds`（外側にはみ出すストロークやドロップシャドウ等を含む描画範囲）は**両変種の共通責務**です。同じツリーなら両者は同じ矩形を返さねばならず、vector 側はさらにその矩形を `render().view_box` としても返す必要があります。したがって子をレイアウトするコンテナは、自身の `(0,0)..size` から出発して子の paint bounds を union します。例外は意図的に子を領域で切るコンテナ（`DecoratedBox`, `Clip`）で、これらは切り残った分と自分自身が描く分だけを報告します。raster 側だけの追加責務は、キャッシュとの付き合い方（`Flexible` や `Positioned` は `CachePolicy::Transparent` で子にキャッシュスロットを譲る）だけです。
 
 例外が2つ: `Clip` は vector 専用（raster で欲しければ切ってから `.rasterize()`）、逆に `.opacity()` は raster 側にも同名で存在します（= `Opacity`。alpha 乗算のみで、`.transform()` / `.transform_around()` は今も vector 専用です）。
