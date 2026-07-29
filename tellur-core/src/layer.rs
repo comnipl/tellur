@@ -59,13 +59,25 @@ impl VectorComponent for VectorLayer {
         constraints.constrain(self.size)
     }
 
+    fn paint_bounds(&self, size: Vec2) -> Rect {
+        // Start from the `(0,0)..size` rect and grow it to include any
+        // children that overflow the box. Mirrors the raster [`Layer`].
+        let child_constraints = Constraints::loose(size);
+        let mut bounds = Rect {
+            origin: Vec2::ZERO,
+            size,
+        };
+        for child in &self.children {
+            let child_size = child.layout(child_constraints);
+            bounds = union_rect(bounds, child.paint_bounds(child_size));
+        }
+        bounds
+    }
+
     fn render(&self, size: Vec2) -> VectorGraphic {
         render_vector_children(
             &self.children,
-            Rect {
-                origin: Vec2::ZERO,
-                size,
-            },
+            self.paint_bounds(size),
             Constraints::loose(size),
         )
     }

@@ -1,6 +1,7 @@
 //! [`Frame`]: per-axis sizing for one top-left-aligned child.
 
 use crate::geometry::{Constraints, Rect, Transform, Vec2};
+use crate::layer::union_rect;
 use crate::vector::{Group, Node, VectorComponent, VectorGraphic};
 use crate::Keyable;
 
@@ -69,14 +70,24 @@ impl VectorComponent for Frame {
         })
     }
 
+    fn paint_bounds(&self, size: Vec2) -> Rect {
+        // Start from the `(0,0)..size` rect and grow it to include a child
+        // that overflows the box. Mirrors the raster [`Frame`](raster::Frame).
+        let child_size = self.child.layout(Constraints::loose(size));
+        union_rect(
+            Rect {
+                origin: Vec2::ZERO,
+                size,
+            },
+            self.child.paint_bounds(child_size),
+        )
+    }
+
     fn render(&self, size: Vec2) -> VectorGraphic {
         let child_size = self.child.layout(Constraints::loose(size));
         let inner = self.child.render(child_size);
         VectorGraphic {
-            view_box: Rect {
-                origin: Vec2::ZERO,
-                size,
-            },
+            view_box: self.paint_bounds(size),
             root: Node::Group(Group {
                 transform: Transform::IDENTITY,
                 opacity: 1.0,

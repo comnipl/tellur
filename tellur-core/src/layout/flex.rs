@@ -1,6 +1,7 @@
 //! [`Flex`]: flexbox-style arrangement of children along one axis.
 
 use crate::geometry::{Axis, Constraints, Rect, Transform, Vec2};
+use crate::layer::{translate_rect, union_rect};
 use crate::vector::{Group, Node, VectorComponent, VectorGraphic};
 use crate::Keyable;
 
@@ -73,6 +74,33 @@ impl Flex {
                     .map_or(0.0, |flexible| flexible.grow.max(0.0))
             })
             .collect()
+    }
+
+    /// The child arrangement at an already-resolved `size`. Shared by
+    /// `paint_bounds` and `render` so both read the same placements.
+    fn resolved_pass(&self, size: Vec2) -> FlexPass {
+        compute_flex_pass(
+            self.axis,
+            self.spacing,
+            self.main_align,
+            self.cross_align,
+            Constraints::tight(size),
+            &self.child_grows(),
+            |i, c| self.children[i].layout(c),
+        )
+    }
+
+    /// The flex box grown to include any child paint that overflows it.
+    /// Mirrors the raster [`Flex`](raster::Flex).
+    fn pass_bounds(&self, pass: &FlexPass) -> Rect {
+        let mut bounds = Rect {
+            origin: Vec2::ZERO,
+            size: pass.own_size,
+        };
+        for (child, &(pos, child_size)) in self.children.iter().zip(pass.children.iter()) {
+            bounds = union_rect(bounds, translate_rect(child.paint_bounds(child_size), pos));
+        }
+        bounds
     }
 }
 
@@ -252,16 +280,12 @@ impl VectorComponent for Flex {
         .own_size
     }
 
+    fn paint_bounds(&self, size: Vec2) -> Rect {
+        self.pass_bounds(&self.resolved_pass(size))
+    }
+
     fn render(&self, size: Vec2) -> VectorGraphic {
-        let pass = compute_flex_pass(
-            self.axis,
-            self.spacing,
-            self.main_align,
-            self.cross_align,
-            Constraints::tight(size),
-            &self.child_grows(),
-            |i, c| self.children[i].layout(c),
-        );
+        let pass = self.resolved_pass(size);
         let nodes: Vec<Node> = self
             .children
             .iter()
@@ -276,10 +300,7 @@ impl VectorComponent for Flex {
             })
             .collect();
         VectorGraphic {
-            view_box: Rect {
-                origin: Vec2::ZERO,
-                size: pass.own_size,
-            },
+            view_box: self.pass_bounds(&pass),
             root: Node::Group(Group {
                 transform: Transform::IDENTITY,
                 opacity: 1.0,
