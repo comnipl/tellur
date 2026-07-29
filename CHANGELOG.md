@@ -3,6 +3,25 @@
 All notable changes to tellur are documented in this file.
 Versions are lockstep across the workspace.
 
+## 0.4.0 (2026-07-29)
+
+### Breaking Changes
+
+- **Fixed vector containers clipping their children's overflow**
+
+  `VectorLayer`, `Frame`, `Flex`, and `Padding` reported only their own layout box as their paint bounds, so anything a child painted outside that box — an outset stroke, a drop shadow, an overhanging chip — was cut off during rasterization. They now start from the layout box and grow it to include their children's paint bounds, matching the raster variants of the same name.
+
+  Existing projects whose layouts contain such overflow may produce different video pixels after upgrading, so regenerate and review reference renders or snapshots.
+
+- **Fixed vector `DecoratedBox` not clipping its child**
+
+  The vector `DecoratedBox` only reported its own box as its paint bounds, which clips a child that paints outside it while the box is the rasterization root — but not once the box sits inside another vector container, because a vector parent keeps its children's nodes and drops their view boxes. It now cuts the child at its box geometrically, so it acts as a clip rectangle wherever it appears, matching the raster variant.
+
+  Its `border` is the box's own paint rather than the child's, so the outer half of the border's stroke width is now included in the paint bounds instead of being cut off.
+
+  Existing projects that decorate a box with an overflowing child or a border may produce different video pixels after upgrading, so regenerate and review reference renders or snapshots.
+
+
 ## 0.3.0 (2026-07-19)
 
 ### Breaking Changes
